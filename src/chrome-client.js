@@ -123,6 +123,7 @@ const chatAttachmentNotice = /** @type {HTMLSpanElement} */ (document.getElement
 const panel = /** @type {HTMLElement} */ (document.getElementById("panel"));
 const panelHead = /** @type {HTMLDivElement} */ (document.getElementById("panelHead"));
 const panelSummary = /** @type {HTMLSpanElement} */ (document.getElementById("panelSummary"));
+const panelDockButton = /** @type {HTMLButtonElement | null} */ (document.getElementById("panelDock"));
 const panelClose = /** @type {HTMLButtonElement} */ (document.getElementById("panelClose"));
 const launcherPeek = /** @type {HTMLButtonElement} */ (document.getElementById("launcherPeek"));
 const launcherPeekText = /** @type {HTMLSpanElement} */ (document.getElementById("launcherPeekText"));
@@ -167,6 +168,7 @@ const sendHint = /** @type {HTMLDivElement} */ (document.getElementById("sendHin
 const artifactSrc = frame.dataset.artifactSrc || frame.getAttribute?.("data-artifact-src") || frame.src || "";
 
 const queued = loadQueuedPrompts();
+const pendingPins = new Map();
 let annotation = true;
 // Page defaults follow artifact loads until the reviewer explicitly chooses a mode.
 let annotationOverridden = false;
@@ -229,6 +231,9 @@ let terminalSubmission =
 /** @type {ReturnType<typeof setTimeout> | undefined} */
 let sendAcknowledgementTimer;
 let lastScroll = { x: 0, y: 0 };
+// null means a reload. An empty string is a new page without an anchor.
+let pendingPageFragment = /** @type {string | null} */ (null);
+let pageNavigationToken = "";
 // The queued note open for editing in the panel, by prompt identity, and its unsaved words.
 let editingPromptId = "";
 let editingDraft = "";
@@ -553,6 +558,17 @@ function attachmentOnlyText(entry) {
 
 function userBubbleTextHtml(entry, text) {
   const displayText = String(text || attachmentOnlyText(entry));
+  // A pin quotes the preceding exchange. Keep its full, editable wording one disclosure away.
+  const pin = t("Pin this answer to the page margin");
+  if ((entry.selector || entry.anchor?.selector) && displayText.startsWith(pin + "\n\n")) {
+    return (
+      '<details class="pin-request"><summary>' +
+      escapeHtml(pin) +
+      '</summary><div class="bubble-text">' +
+      escapeHtml(displayText.slice(pin.length + 2)) +
+      "</div></details>"
+    );
+  }
   return displayText ? '<div class="bubble-text">' + escapeHtml(displayText) + "</div>" : "";
 }
 
@@ -633,6 +649,12 @@ function isPromptSending(prompt) {
 }
 
 function render() {
+  for (const [prompt, button] of pendingPins) {
+    if (queued.includes(prompt)) continue;
+    pendingPins.delete(prompt);
+    button.disabled = false;
+    button.textContent = t("Pin as margin note");
+  }
   const editing = editingPromptId ? queued.find((prompt) => promptIdentity(prompt) === editingPromptId) : null;
   // A note that left the queue or started sending takes its editor with it.
   if (editingPromptId && (!editing || !isPromptEditable(editing))) endQueuedEdit();
@@ -975,7 +997,26 @@ function refreshUnseenReceipts() {
   for (const note of chatLog.querySelectorAll(".receipt-note")) note.textContent = receiptNoteText();
 }
 
-function addChat(entry, shouldScroll = true) {
+function findPinMarginTarget(chatList, agentIndex) {
+  if (!Array.isArray(chatList) || !Number.isInteger(agentIndex) || agentIndex <= 0) return null;
+  for (let i = agentIndex - 1; i >= 0; i -= 1) {
+    const prev = chatList[i];
+    if (!prev || typeof prev !== "object") continue;
+    if (prev.role === "agent" || String(prev.text || "").startsWith(t("Pin this answer to the page margin") + "\n\n"))
+      return null;
+    const selector = String(prev.anchor?.selector || "").trim();
+    if (!/\b(?:seg\d+|topic-\d+)\b/.test(selector)) return null;
+    return {
+      selector,
+      page: prev.page || filePath,
+      excerpt: String(prev.anchor?.excerpt || "").trim(),
+      question: String(prev.text || "").trim(),
+    };
+  }
+  return null;
+}
+
+function addChat(entry, shouldScroll = true, chatContext = null, entryIndex = -1) {
   if (!entry || typeof entry !== "object") return;
   const role = entry.role === "agent" ? "agent" : "user";
   const text = String(entry.text || "");
@@ -984,6 +1025,51 @@ function addChat(entry, shouldScroll = true) {
   const el = document.createElement("div");
   el.className = "bubble " + role;
   el.innerHTML = chatBubbleHtml({ ...entry, role, text });
+
+  if (role === "agent" && text.trim() && !ended) {
+    const pinTarget = findPinMarginTarget(chatContext, entryIndex);
+    if (pinTarget) {
+      const pinRow = document.createElement("div");
+      pinRow.className = "pin-note-row";
+      const pinBtn = document.createElement("button");
+      pinBtn.type = "button";
+      pinBtn.className = "pin-note-btn";
+      pinBtn.title = t("Pin this answer to the page margin");
+      const request = [t("Pin this answer to the page margin"), pinTarget.question, text.trim()]
+        .filter(Boolean)
+        .join("\n\n");
+      const pending = queued.find(
+        (item) =>
+          item.selector === pinTarget.selector && (item.page || filePath) === pinTarget.page && item.prompt === request,
+      );
+      function showPending(prompt) {
+        pendingPins.set(prompt, pinBtn);
+        pinBtn.disabled = true;
+        pinBtn.textContent = "✓ " + t("Pinned to queue");
+      }
+      pinBtn.textContent = t("Pin as margin note");
+      if (pending) showPending(pending);
+      pinBtn.addEventListener("click", () => {
+        if (ended || pinBtn.disabled) return;
+        const prompt = {
+          uid: "",
+          selector: pinTarget.selector,
+          tag: "text",
+          target: { type: "text-range", text: pinTarget.excerpt || pinTarget.question.slice(0, 160) },
+          text: pinTarget.excerpt || pinTarget.question.slice(0, 160),
+          prompt: request,
+        };
+        // Pinning stages a request. Only an explicit send should submit the reader's other drafts.
+        if (enqueuePrompt(prompt, null, pinTarget.page)) {
+          showPending(prompt);
+          scrollPanelToBottom();
+        }
+      });
+      pinRow.appendChild(pinBtn);
+      el.appendChild(pinRow);
+    }
+  }
+
   chatLog.appendChild(el);
   if (shouldScroll) scrollElementIntoView(el);
   return el;
@@ -995,6 +1081,7 @@ function chatEntryDisplayKey(entry) {
     kind: entry?.kind,
     text: String(entry?.text || ""),
     anchor: entry?.anchor,
+    page: entry?.page,
     attachments: Array.isArray(entry?.attachments) ? entry.attachments.map((item) => String(item?.id || "")) : [],
   });
 }
@@ -1111,7 +1198,9 @@ function syncChat(chat, revision) {
   }
 
   let lastChatBubble = null;
-  for (const item of nextChat) lastChatBubble = addChat(item, false) || lastChatBubble;
+  for (let i = 0; i < nextChat.length; i += 1) {
+    lastChatBubble = addChat(nextChat[i], false, nextChat, i) || lastChatBubble;
+  }
   if (workingBubble) chatLog.appendChild(workingBubble);
   // Handed-back drafts were written at the end of the conversation, and a rebuild re-appends the
   // whole transcript - so without this they end up above it, where the scroll below would leave
@@ -1145,7 +1234,7 @@ function setAgentPresence(state) {
   if (!workingBubble) {
     workingBubble = document.createElement("div");
     workingBubble.className = "bubble agent agent-working";
-    workingBubble.innerHTML = '<span class="spinner"></span><span>Working...</span>';
+    workingBubble.innerHTML = '<span class="spinner"></span><span>' + escapeHtml(t("Agent is working…")) + "</span>";
     chatLog.appendChild(workingBubble);
   }
   scrollElementIntoView(workingBubble);
@@ -1443,7 +1532,7 @@ panelScrim.addEventListener("click", () => setSheetOpen(false));
 panelHead.addEventListener("pointerdown", (event) => {
   if (event.button || isPanelToolEvent(event)) return;
   if (!isMobileSheet()) {
-    if (!panelCollapsed) beginFloatDrag("panel", panel, panelHead, event);
+    if (!panelCollapsed && !panelDocked) beginFloatDrag("panel", panel, panelHead, event);
     return;
   }
   if (!sheetOpen) return;
@@ -1483,6 +1572,7 @@ if (sheetMedia && typeof sheetMedia.addEventListener === "function") {
     // layout shows it.
     if (!isConversationHidden()) unreadAgentReply = "";
     applySheetState();
+    applyPanelDocked();
     applyPanelCollapsed();
     applyFloatPositions();
   });
@@ -1494,14 +1584,11 @@ if (window.visualViewport && typeof window.visualViewport.addEventListener === "
 window.addEventListener("resize", syncVisualViewport);
 syncVisualViewport();
 
-// ---- Desktop floating conversation panel ----
-// Above the phone breakpoint the conversation is a floating card the round launcher opens and
-// minimizes, so the page keeps its whole width. The choice is a per-viewer preference rather than
-// per-review state, so it lives in localStorage under one key for every session, and a first visit
-// starts minimized. chrome.css only honours `panel-collapsed` outside the phone breakpoint, and
-// this controller never sets it there, so a stored preference cannot hide the phone sheet.
+// ---- Desktop conversation panel (docked split-view by default, or floating) ----
 const panelCollapsedStorageKey = "textcast-chat-axi:panel-collapsed";
+const panelDockedStorageKey = "textcast-chat-axi:panel-docked";
 let panelCollapsed = readPanelCollapsed();
+let panelDocked = readPanelDocked();
 
 function readPanelCollapsed() {
   try {
@@ -1509,6 +1596,39 @@ function readPanelCollapsed() {
   } catch {
     return true;
   }
+}
+
+function readPanelDocked() {
+  try {
+    return localStorage.getItem(panelDockedStorageKey) !== "0";
+  } catch {
+    return true;
+  }
+}
+
+function applyPanelDocked() {
+  const dockedOnDesktop = panelDocked && !isMobileSheet();
+  document.body.classList.toggle("panel-docked", dockedOnDesktop);
+  if (panelDockButton) {
+    panelDockButton.hidden = isMobileSheet();
+    panelDockButton.setAttribute("aria-pressed", String(panelDocked));
+    panelDockButton.title = t(panelDocked ? "Float panel" : "Dock sidebar");
+  }
+}
+
+function setPanelDocked(docked) {
+  panelDocked = Boolean(docked);
+  try {
+    localStorage.setItem(panelDockedStorageKey, panelDocked ? "1" : "0");
+  } catch {
+    // Storage refused only means the preference does not survive a reload.
+  }
+  applyPanelDocked();
+  applyFloatPositions();
+}
+
+if (panelDockButton) {
+  panelDockButton.addEventListener("click", () => setPanelDocked(!panelDocked));
 }
 
 // Whether the conversation is out of sight right now, in whichever layout is active.
@@ -1535,6 +1655,7 @@ function setPanelCollapsed(collapsed) {
   }
   if (!panelCollapsed) unreadAgentReply = "";
   applyPanelCollapsed();
+  applyFloatPositions();
   if (!panelCollapsed && !isMobileSheet()) scrollPanelToBottom();
 }
 
@@ -1684,12 +1805,17 @@ function placeLauncherPeek() {
 }
 
 function placePanel() {
+  if (panelDocked) {
+    setFloatStyle(panel, null);
+    return;
+  }
   if (panelPos) panelPos = clampFloatPos(panelPos, panel);
   setFloatStyle(panel, panelPos || (launcherPos ? panelPosBesideLauncher() : null));
 }
 
 function applyFloatPositions() {
   if (!canPlaceFloats()) {
+    document.body.classList.remove("player-in-sidebar");
     setFloatStyle(sidebarToggle, null);
     setFloatStyle(panel, null);
     setFloatStyle(playerDock, null);
@@ -1808,12 +1934,57 @@ function readPlayerEnabled() {
 }
 /** @type {HTMLIFrameElement | null} */
 let playerFrame = null;
+/** @type {{ kind: string, id: string, page: number } | null} */
+let currentPlayerVideo = null;
+let ytPlayerReady = false;
+/** @type {ReturnType<typeof setTimeout> | undefined} */
+let ytHandshakeTimer;
+
+function postYouTubeCommand(payload) {
+  if (!playerFrame || !playerFrame.contentWindow) return;
+  try {
+    playerFrame.contentWindow.postMessage(JSON.stringify(payload), "https://www.youtube.com");
+  } catch {
+    // Ignore transient postMessage errors while the frame initializes.
+  }
+}
+
+function scheduleYouTubeListening(attempt = 0) {
+  clearTimeout(ytHandshakeTimer);
+  if (ytPlayerReady || attempt > 20 || !playerFrame || playerDock.hidden) return;
+  postYouTubeCommand({ event: "listening", id: "tc-host-yt" });
+  postYouTubeCommand({ event: "command", func: "addEventListener", args: ["onStateChange"] });
+  ytHandshakeTimer = setTimeout(() => scheduleYouTubeListening(attempt + 1), 500);
+}
+
+window.addEventListener("message", (event) => {
+  if (!playerFrame || !playerFrame.contentWindow || event.source !== playerFrame.contentWindow) return;
+  if (currentPlayerVideo?.kind !== "youtube") return;
+  let parsed;
+  try {
+    parsed = typeof event.data === "string" ? JSON.parse(event.data) : event.data;
+  } catch {
+    return;
+  }
+  if (!parsed || typeof parsed !== "object") return;
+  if (parsed.event === "onReady" || parsed.event === "initialDelivery" || parsed.event === "infoDelivery") {
+    ytPlayerReady = true;
+    clearTimeout(ytHandshakeTimer);
+  }
+  if (parsed.event === "infoDelivery" && parsed.info && typeof parsed.info.currentTime === "number") {
+    postToFrame({
+      type: "textcast:playerTime",
+      time: parsed.info.currentTime,
+      playing: parsed.info.playerState === 1,
+    });
+  }
+});
 
 function playerEmbedUrl(msg) {
   const start = Math.max(0, Math.floor(Number(msg.start) || 0));
   const id = String(msg.id || "");
   if (msg.kind === "youtube" && /^[\w-]{6,20}$/.test(id)) {
-    return "https://www.youtube.com/embed/" + id + "?start=" + start + "&autoplay=1&rel=0";
+    return "https://www.youtube.com/embed/" + id + "?start=" + start + "&autoplay=1&rel=0&enablejsapi=1";
   }
   if (msg.kind === "bilibili" && /^BV[0-9A-Za-z]{8,12}$/.test(id)) {
     const page = Math.min(999, Math.max(1, Math.floor(Number(msg.page) || 1)));
@@ -1826,6 +1997,9 @@ function playerEmbedUrl(msg) {
       start +
       "&autoplay=1&high_quality=1&danmaku=0"
     );
+  }
+  if (msg.kind === "spotify" && /^[0-9A-Za-z]{22}$/.test(id)) {
+    return "https://open.spotify.com/embed/episode/" + id + "?utm_source=generator&t=" + start;
   }
   return "";
 }
@@ -1852,8 +2026,19 @@ function setPlayerWidth(width) {
 }
 
 function placePlayer() {
-  if (playerDock.hidden) return;
+  if (playerDock.hidden) {
+    document.body.classList.remove("player-in-sidebar");
+    return;
+  }
   if (!canPlaceFloats()) {
+    document.body.classList.remove("player-in-sidebar");
+    setFloatStyle(playerDock, null);
+    setPlayerWidth(0);
+    return;
+  }
+  const inSidebar = panelDocked && !panelCollapsed && !playerPos && !playerWidth;
+  document.body.classList.toggle("player-in-sidebar", inSidebar);
+  if (inSidebar) {
     setFloatStyle(playerDock, null);
     setPlayerWidth(0);
     return;
@@ -1866,23 +2051,54 @@ function placePlayer() {
 function playVideo(msg) {
   const url = playerEmbedUrl(msg);
   if (!url || !playerEnabled) return;
+  const kind = String(msg.kind || "");
+  const id = String(msg.id || "");
+  const page = Math.min(999, Math.max(1, Math.floor(Number(msg.page) || 1)));
+  const start = Math.max(0, Number(msg.start) || 0);
+
+  if (
+    !playerDock.hidden &&
+    playerFrame &&
+    kind === "youtube" &&
+    currentPlayerVideo?.kind === "youtube" &&
+    currentPlayerVideo.id === id &&
+    ytPlayerReady
+  ) {
+    postYouTubeCommand({ event: "command", func: "seekTo", args: [start, true] });
+    postYouTubeCommand({ event: "command", func: "playVideo", args: [] });
+    placePlayer();
+    return;
+  }
+
   if (!playerFrame) {
     playerFrame = /** @type {HTMLIFrameElement} */ (document.createElement("iframe"));
     playerFrame.className = "player-frame";
     playerFrame.setAttribute("allow", "autoplay; encrypted-media; picture-in-picture; fullscreen");
     playerFrame.setAttribute("allowfullscreen", "");
     playerFrame.setAttribute("referrerpolicy", "strict-origin-when-cross-origin");
+    playerFrame.addEventListener("load", () => {
+      if (currentPlayerVideo?.kind === "youtube") scheduleYouTubeListening(0);
+    });
     playerSlot.appendChild(playerFrame);
   }
+  currentPlayerVideo = { kind, id, page };
+  ytPlayerReady = false;
+  clearTimeout(ytHandshakeTimer);
   playerFrame.src = url;
   playerDock.hidden = false;
+  if (kind === "youtube") scheduleYouTubeListening(0);
   placePlayer();
 }
 
 function closePlayer() {
   playerDock.hidden = true;
+  document.body.classList.remove("player-in-sidebar");
+  clearTimeout(ytHandshakeTimer);
+  ytPlayerReady = false;
+  currentPlayerVideo = null;
   if (playerFrame) playerFrame.remove();
   playerFrame = null;
+  postToFrame({ type: "textcast:playerTime", time: null, playing: false });
 }
 
 playerClose.addEventListener("click", closePlayer);
@@ -2084,7 +2300,8 @@ queuedLog.addEventListener("click", (event) => {
   const target = /** @type {Element | null} */ (event.target);
   if (!target || typeof target.closest !== "function") return;
   // The remove control owns its own click, and an editor's textarea is for typing.
-  if (target.closest(".queued-remove") || target.closest(".queued-edit-input")) return;
+  if (target.closest(".queued-remove") || target.closest(".queued-edit-input") || target.closest(".pin-request"))
+    return;
   if (target.closest(".queued-edit-save")) return saveQueuedEdit();
   if (target.closest(".queued-edit-cancel")) return cancelQueuedEdit();
   const bubble = /** @type {HTMLElement | null} */ (target.closest(".queued-edit") || target.closest(".bubble.queued"));
@@ -2131,7 +2348,7 @@ function promptQueueKey(prompt) {
   return prompt && typeof prompt[internalQueueKeyField] === "string" ? prompt[internalQueueKeyField].trim() : "";
 }
 
-function enqueuePrompt(rawPrompt, /** @type {FeedbackPreparation | null} */ preparation = null) {
+function enqueuePrompt(rawPrompt, /** @type {FeedbackPreparation | null} */ preparation = null, page = currentPage) {
   if ((preparation && !feedbackPreparations.has(preparation)) || (terminalSubmission && !preparation)) return false;
   // The sandboxed iframe is untrusted: never accept a caller-supplied settlement identity.
   const prompt = adoptQueuedPrompt(rawPrompt, false);
@@ -2139,7 +2356,7 @@ function enqueuePrompt(rawPrompt, /** @type {FeedbackPreparation | null} */ prep
   // The page it was written on is the chrome's to say, not the frame's, and only worth saying
   // once the reader has left the session's own file.
   delete prompt.page;
-  if (currentPage !== filePath) prompt.page = currentPage;
+  if (page !== filePath) prompt.page = page;
 
   const queueKey = promptQueueKey(prompt);
   if (queueKey) {
@@ -3011,9 +3228,8 @@ function applyRevisionMessage(msg) {
   renderRevisionLegend();
 }
 
-function revisionMarkSummary(entry) {
-  if (entry.marks.length === 0) return "no marked blocks";
-  return entry.marks.length === 1 ? "1 marked block" : entry.marks.length + " marked blocks";
+function revisionMarkSummary(count) {
+  return t(count === 1 ? "1 marked block" : count + " marked blocks");
 }
 
 function buildRevisionRow(entry) {
@@ -3057,7 +3273,7 @@ function buildRevisionRow(entry) {
   foot.className = "revision-foot";
   const count = document.createElement("span");
   count.className = "revision-marks";
-  count.textContent = revisionMarkSummary(entry);
+  count.textContent = revisionMarkSummary(entry.marks.length);
   foot.appendChild(count);
   if (entry.marks.length > 0) {
     const reveal = document.createElement("button");
@@ -3085,11 +3301,9 @@ function renderRevisionLegend() {
   revisionsWrap.hidden = count === 0 || ended;
   if (revisionsWrap.hidden && revisionsDrawerOpen) setRevisionsDrawerOpen(false);
   revisionsCount.textContent = String(count);
-  revisionsButton.setAttribute("aria-label", count === 1 ? "1 revision" : count + " revisions");
-  revisionsSummary.textContent =
-    (count === 1 ? "1 revision" : count + " revisions") +
-    " · " +
-    (revisionMarks.length === 1 ? "1 marked block" : revisionMarks.length + " marked blocks");
+  const total = t(count === 1 ? "1 revision" : count + " revisions");
+  revisionsButton.setAttribute("aria-label", total);
+  revisionsSummary.textContent = total + " · " + revisionMarkSummary(revisionMarks.length);
 
   revisionsList.replaceChildren(...revisionEntries.map(buildRevisionRow));
 }
@@ -3342,7 +3556,12 @@ async function replaceArtifactFrame({ recoveryRetry = false } = {}) {
   // The next document reports its own registry once it loads; until then the
   // previous revision's legend would point at blocks that may no longer exist.
   resetRevisionLegend();
-  frame.src = artifactFrameSrcForLoad({ revision, token });
+  document.body.style.setProperty("--media-dock", "0px");
+  // Consume the destination only when the frame actually changes, including after a retry.
+  pageNavigationToken = pendingPageFragment !== null ? token : "";
+  if (pageNavigationToken) lastScroll = { x: 0, y: 0 };
+  frame.src = artifactFrameSrcForLoad({ revision, token }) + (pendingPageFragment || "");
+  pendingPageFragment = null;
   return true;
 }
 
@@ -3378,6 +3597,10 @@ async function navigateArtifact(href) {
     if (!response.ok) return;
     const data = await response.json();
     if (typeof data.page !== "string" || !data.page) return;
+    // The server resolved the path. Leave the query to the load handshake and preserve
+    // the page's own fragment verbatim for browser anchors and reader-specific positions.
+    const hash = href.indexOf("#");
+    pendingPageFragment = hash < 0 ? "" : href.slice(hash, 2000);
     currentPage = data.page;
     showCurrentPagePath(data);
     // The tab names the page now on screen, as the server would on a fresh load of it.
@@ -3598,6 +3821,9 @@ window.addEventListener("message", (event) => {
   }
   if (msg.type === "textcast:documentMeta") applyDocumentMeta(msg);
   if (msg.type === "textcast:theme") chromeThemeApi()?.apply?.(msg, true);
+  if (msg.type === "textcast:mediaDock" && Number.isFinite(msg.height)) {
+    document.body.style.setProperty("--media-dock", Math.max(0, Math.min(800, msg.height)) + "px");
+  }
   if (msg.type === "textcast:play") playVideo(msg);
   if (msg.type === "textcast:navigate") navigateArtifact(msg.href);
   if (msg.type === "textcast:scroll") {
@@ -3923,7 +4149,9 @@ frame.addEventListener("load", () => {
   if (artifactSpokeToken !== artifactLoadToken) armArtifactAvailabilityProbe(artifactLoadToken);
   postToFrame({ type: "textcast:setAnnotationMode", enabled: annotation && !ended });
   // Replay the pre-reload scroll position so hot reloads don't jump the artifact to the top.
-  postToFrame({ type: "textcast:restoreScroll", x: lastScroll.x, y: lastScroll.y });
+  if (!pageNavigationToken || pageNavigationToken !== artifactLoadToken) {
+    postToFrame({ type: "textcast:restoreScroll", x: lastScroll.x, y: lastScroll.y });
+  }
   if (lastReviewState) postToFrame({ type: "textcast:restoreReviewState", state: lastReviewState });
 });
 
@@ -3989,7 +4217,8 @@ events.set("agent-reply", (data) => {
     text: String(data.text || ""),
     ...(data.at ? { at: String(data.at) } : {}),
   };
-  if (addChat(entry)) displayedChat.push(entry);
+  const nextList = displayedChat.concat(entry);
+  if (addChat(entry, true, nextList, nextList.length - 1)) displayedChat.push(entry);
   noteAgentReply(entry.text);
 });
 events.set("chat-sync", (data) => {
@@ -4001,11 +4230,12 @@ events.set("ended", () => markSessionEnded());
 connectLiveEvents();
 
 applySheetState();
+applyPanelDocked();
 applyPanelCollapsed();
 settleQueuedFromTranscript(initialChat, false);
 render();
 setChromeOutdated(false);
-initialChat.forEach((item) => addChat(item));
+initialChat.forEach((item, index) => addChat(item, true, initialChat, index));
 retiredDrafts.forEach((text) => renderRetiredDraft(text));
 setAgentPresence("waiting");
 setTimeout(() => {

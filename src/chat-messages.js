@@ -437,6 +437,7 @@ export function chatEntryForPrompt(prompt, at) {
   const entry = { role: "user", kind, text, at: String(at || new Date().toISOString()) };
   if (promptId) entry.prompt_id = promptId;
   if (anchor) entry.anchor = anchor;
+  if (anchor && typeof prompt.page === "string" && prompt.page) entry.page = prompt.page;
   if (attachments.length) entry.attachments = attachments;
   return entry;
 }

@@ -1282,8 +1282,8 @@ test("home output teaches agents to review Textcast pages", () => {
 
   assert.equal(output.bin, "~/.local/bin/textcast-chat-axi");
   assert.match(output.description, /Textcast reading page/);
-  assert.match(output.description, /span#seg<N>-<src\|tgt>-<mode>/);
-  assert.match(output.description, /details#topic-<N>/);
+  assert.match(output.description, /span#seg<N>-<src\|tgt>/);
+  assert.match(output.description, /section#topic-<N>/);
   assert.deepEqual(output.sessions, []);
   assert.equal("visual_guidance" in output, false);
   assert.equal("playbooks" in output, false);

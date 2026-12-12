@@ -31,8 +31,8 @@ const COMMANDS = new Set(["open", "poll", "reply", "end", "stop", "restart", "se
 // the bare-arg normalization below would rewrite them into the hidden `open` command.
 const RESERVED = new Set(RESERVED_COMMANDS);
 const DESCRIPTION =
-  "textcast-chat-axi opens a published Textcast reading page in a local review window, where the reader can ask about or annotate any sentence or topic card and send it back to the agent. " +
-  "Run `textcast-chat-axi <html-file>` on the page, then `textcast-chat-axi poll <html-file>` to receive the reader's notes; each note's selector names the segment (`span#seg<N>-<src|tgt>-<mode>`) or topic card (`details#topic-<N>`) it points at.";
+  "textcast-chat-axi opens a published Textcast reading page in a local review window, where the reader can ask about or annotate any sentence or chapter and send it back to the agent. " +
+  "Run `textcast-chat-axi <html-file>` on the page, then `textcast-chat-axi poll <html-file>` to receive the reader's notes; each note's selector names the segment (`span#seg<N>-<src|tgt>`) or chapter (`section#topic-<N>`) it points at.";
 export const POLL_WAKE_PATH_RULES = Object.freeze([
   "Keep the poll in the foreground by default and let it return the feedback directly to the agent.",
   "A background poll is allowed only through a harness-native tracked background-job facility whose completion result is guaranteed to resume or notify the same agent.",

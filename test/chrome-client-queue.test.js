@@ -199,7 +199,11 @@ async function createChromeHarness({
           return [...classes].join(" ");
         },
       },
-      style: {},
+      style: {
+        setProperty(key, value) {
+          this[key] = value;
+        },
+      },
       setAttribute(name, value) {
         this[name] = String(value);
       },
@@ -2191,6 +2195,62 @@ test("a fresh open navigates the artifact frame only to the begin-load's token",
     chrome.srcLoads.map((load) => load.src),
     ["/artifact/abc/index.html?artifact_revision=1&artifact_load_token=harness-load-1&textcast_theme=light"],
   );
+});
+
+test("the chat launcher makes room for the local player only while its page is active", async () => {
+  const chrome = await createChromeHarness({ artifactSrc: "/artifact/abc/index.html" });
+  const token = chrome.artifactLoadToken();
+  const inset = () => chrome.element("body").style["--media-dock"];
+  const report = (height) =>
+    chrome.sendFrameMessage({ type: "textcast:mediaDock", artifact_load_token: token, height });
+  report(96);
+  assert.equal(inset(), "96px");
+  report(-99);
+  assert.equal(inset(), "0px");
+  report(99);
+  chrome.element("reloadArtifact").onclick();
+  await flushPromises();
+  assert.equal(inset(), "0px");
+  report(123);
+  assert.equal(inset(), "0px");
+});
+
+test("site navigation preserves reading fragments without replaying the previous page's scroll", async () => {
+  const chrome = await createChromeHarness({
+    artifactSrc: "/artifact/abc/index.html",
+    fetchImpl: async (url, init) => {
+      assert.equal(url, "/api/abc/page");
+      const href = JSON.parse(init.body).href;
+      return { ok: true, json: async () => ({ page: "/site/" + href.split(/[?#]/)[0] }) };
+    },
+  });
+  chrome.element("copyPath").title = "Copy path · /site/index.html";
+  for (const [href, expected] of [
+    ["summary.html#read-110-tgt-75", "#read-110-tgt-75"],
+    ["full.html?artifact_revision=123#topic-3", "#topic-3"],
+    ["../index.html#shelf", "#shelf"],
+    ["full.html#read-109-tgt--21", "#read-109-tgt--21"],
+    ["index.html", ""],
+  ]) {
+    const token = chrome.artifactLoadToken();
+    chrome.sendFrameMessage({ type: "textcast:scroll", artifact_load_token: token, x: 0, y: 1700 });
+    chrome.sendFrameMessage({ type: "textcast:navigate", artifact_load_token: token, href });
+    await flushPromises();
+    assert.notEqual(chrome.artifactLoadToken(), token);
+    assert.equal(new URL(chrome.frame.src, "http://textcast.test").hash, expected);
+    assert.doesNotMatch(chrome.frame.src, /artifact_revision=123/);
+    chrome.postedToFrame.length = 0;
+    chrome.frame.dispatch("load");
+    assert.equal(
+      chrome.postedToFrame.some((m) => m.type === "textcast:restoreScroll"),
+      false,
+    );
+  }
+  chrome.sendFrameMessage({ type: "textcast:scroll", artifact_load_token: chrome.artifactLoadToken(), x: 0, y: 250 });
+  chrome.element("reloadArtifact").onclick();
+  await flushPromises();
+  chrome.frame.dispatch("load");
+  assert.equal(chrome.postedToFrame.find((m) => m.type === "textcast:restoreScroll").y, 250);
 });
 
 test("a superseded first load still shows the embedded artifact", async () => {
@@ -6296,6 +6356,18 @@ test("an expanded desktop panel never marks a reply as unread", async () => {
   assert.equal(sidebarState(chrome).unread, false);
 });
 
+test("phone sheet hides desktop docking without changing the viewer's preference", async () => {
+  const chrome = await createChromeHarness({ mobile: true });
+  const dock = chrome.element("panelDock");
+  assert.equal(dock.hidden, true);
+  chrome.setMobile(false);
+  assert.equal(dock.hidden, false);
+  assert.equal(dock["aria-pressed"], "true");
+  chrome.setMobile(true);
+  assert.equal(dock.hidden, true);
+  assert.equal(chrome.localStore.has("textcast-chat-axi:panel-docked"), false);
+});
+
 test("the stored desktop collapse never hides the phone sheet", async () => {
   const localStore = new Map([["textcast-chat-axi:panel-collapsed", "1"]]);
   const chrome = await createChromeHarness({ mobile: true, localStore });
@@ -6493,7 +6565,16 @@ test("a Textcast page's video plays in the chrome's player, built from its id al
   });
   assert.equal(dock.hidden, false);
   const frame = chrome.element("playerSlot").children.at(-1);
-  assert.equal(frame.src, "https://www.youtube.com/embed/jNQXAC9IVRw?start=12&autoplay=1&rel=0");
+  assert.equal(frame.src, "https://www.youtube.com/embed/jNQXAC9IVRw?start=12&autoplay=1&rel=0&enablejsapi=1");
+
+  chrome.sendFrameMessage({
+    type: "textcast:play",
+    artifact_load_token: token,
+    kind: "spotify",
+    id: "3lkhlnjlAlqT7g71NfsDoV",
+    start: 45,
+  });
+  assert.equal(frame.src, "https://open.spotify.com/embed/episode/3lkhlnjlAlqT7g71NfsDoV?utm_source=generator&t=45");
 
   chrome.sendFrameMessage({
     type: "textcast:play",
@@ -6507,6 +6588,148 @@ test("a Textcast page's video plays in the chrome's player, built from its id al
 
   chrome.element("playerClose").dispatch("click", {});
   assert.equal(dock.hidden, true);
+});
+
+test("YouTube player seeks in place without reloading and forwards live currentTime to the page", async () => {
+  const chrome = await createChromeHarness({ artifactSrc: "/artifact/abc/index.html" });
+  const token = chrome.artifactLoadToken();
+
+  chrome.sendFrameMessage({
+    type: "textcast:play",
+    artifact_load_token: token,
+    kind: "youtube",
+    id: "jNQXAC9IVRw",
+    start: 10,
+  });
+  const ytFrame = chrome.element("playerSlot").children.at(-1);
+  const ytCommands = [];
+  const ytWindow = {
+    postMessage(payload, origin) {
+      ytCommands.push({ payload: JSON.parse(payload), origin });
+    },
+  };
+  ytFrame.contentWindow = ytWindow;
+
+  // YouTube announces readiness and live time over postMessage.
+  for (const handler of chrome.messageHandlers()) {
+    handler({
+      source: ytWindow,
+      data: JSON.stringify({ event: "infoDelivery", info: { currentTime: 14.5, playerState: 1 } }),
+    });
+  }
+  assert.deepEqual(
+    { ...chrome.postedToFrame.at(-1) },
+    {
+      type: "textcast:playerTime",
+      time: 14.5,
+      playing: true,
+    },
+  );
+
+  // Seeking the same YouTube video again sends seekTo instead of reloading frame.src.
+  const initialSrc = ytFrame.src;
+  ytCommands.length = 0;
+  chrome.sendFrameMessage({
+    type: "textcast:play",
+    artifact_load_token: token,
+    kind: "youtube",
+    id: "jNQXAC9IVRw",
+    start: 42,
+  });
+  assert.equal(ytFrame.src, initialSrc);
+  assert.deepEqual(JSON.parse(JSON.stringify(ytCommands[0])), {
+    payload: { event: "command", func: "seekTo", args: [42, true] },
+    origin: "https://www.youtube.com",
+  });
+
+  // Closing the player clears the page's playing highlight.
+  chrome.element("playerClose").dispatch("click", {});
+  assert.deepEqual(
+    { ...chrome.postedToFrame.at(-1) },
+    {
+      type: "textcast:playerTime",
+      time: null,
+      playing: false,
+    },
+  );
+});
+
+test("the panel docks as a non-overlapping split sidebar by default and toggles to floating", async () => {
+  const chrome = await createChromeHarness({ artifactSrc: "/artifact/abc/index.html" });
+  const dockBtn = chrome.element("panelDock");
+  const body = chrome.element("body");
+
+  assert.equal(body.classList.contains("panel-docked"), true);
+  assert.equal(dockBtn["aria-pressed"], "true");
+
+  dockBtn.dispatch("click", {});
+  assert.equal(body.classList.contains("panel-docked"), false);
+  assert.equal(dockBtn["aria-pressed"], "false");
+  assert.equal(chrome.localStore.get("textcast-chat-axi:panel-docked"), "0");
+
+  dockBtn.dispatch("click", {});
+  assert.equal(body.classList.contains("panel-docked"), true);
+  assert.equal(chrome.localStore.get("textcast-chat-axi:panel-docked"), "1");
+});
+
+test("an agent reply to a Textcast segment question offers Pin as margin note", async () => {
+  const initialChat = [
+    {
+      role: "user",
+      page: "/tmp/other.html",
+      kind: "annotation",
+      text: "Give a concrete example",
+      anchor: { kind: "text", label: "text", excerpt: "Z/L continuum", selector: "span#seg42-tgt" },
+      at: "2026-11-18T00:00:00.000Z",
+    },
+    {
+      role: "agent",
+      text: "Payment webhooks need line-by-line review; admin table columns do not.",
+      html: "<p>Payment webhooks need line-by-line review; admin table columns do not.</p>",
+      at: "2026-11-18T00:00:02.000Z",
+    },
+  ];
+  const chrome = await createChromeHarness({
+    sessionData: { ...defaultSessionData, initialChat },
+  });
+
+  const agentBubble = chrome.element("chatLog").children[1];
+  assert.equal(agentBubble.children.length, 1);
+  const pinBtn = agentBubble.children[0].children[0];
+  assert.match(pinBtn.textContent, /Pin as margin note/);
+
+  chrome.eventSource().listeners.get("agent-presence")({ data: JSON.stringify({ state: "listening" }) });
+  pinBtn.dispatch("click", {});
+  await flushPromises();
+  assert.equal(
+    chrome.postedToFrame.some((item) => item.type === "textcast:requestSnapshot"),
+    false,
+  );
+  assert.equal(pinBtn.disabled, true);
+  const queued = publicQueued(chrome);
+  assert.equal(queued.length, 1);
+  assert.equal(queued[0].selector, "span#seg42-tgt");
+  assert.equal(queued[0].page, "/tmp/other.html");
+  assert.equal(queued[0].target.type, "text-range");
+  assert.match(chrome.element("queuedLog").innerHTML, /<details class="pin-request"><summary>/);
+  assert.match(queued[0].prompt, /Give a concrete example/);
+  assert.match(queued[0].prompt, /Payment webhooks/);
+  assert.doesNotMatch(queued[0].prompt, /enrich\.json/);
+  const [remove] = chrome.element("queuedLog").querySelectorAll(".queued-remove");
+  remove.dispatch("click", { stopPropagation() {} });
+  assert.equal(pinBtn.disabled, false);
+  assert.equal(publicQueued(chrome).length, 0);
+  const followUp = await createChromeHarness({
+    sessionData: {
+      ...defaultSessionData,
+      initialChat: [
+        { ...initialChat[0], text: queued[0].prompt },
+        { role: "agent", text: "Added." },
+      ],
+    },
+  });
+  assert.match(followUp.element("chatLog").children[0].innerHTML, /<details class="pin-request"><summary>/);
+  assert.equal(followUp.element("chatLog").children[1].children.length, 0);
 });
 
 test("the video switch shows only on a page with a video, and off it plays nothing", async () => {

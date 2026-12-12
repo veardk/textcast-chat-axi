@@ -31,6 +31,10 @@ const CHROME_STRINGS = {
     "Agent not listening": "智能体未在线",
     More: "更多",
     Revisions: "修订记录",
+    "1 revision": "1 次修订",
+    "1 marked block": "1 处标记",
+    "{n} revisions": "{n} 次修订",
+    "{n} marked blocks": "{n} 处标记",
     "The agent declares these in the page itself. Reveal points at the next block it marked for that revision; nothing about the page is restyled.":
       "修订记录由智能体写在页面里。点“定位”会指向该次修订标记的下一处内容，不会改动页面样式。",
     Reveal: "定位",
@@ -177,6 +181,11 @@ const CHROME_STRINGS = {
     "Enter to queue · {key}+Enter to send": "Enter 加入待发送 · {key}+Enter 直接发送",
     Queue: "待发送",
     Send: "发送",
+    "Dock sidebar": "停靠右侧分栏",
+    "Float panel": "切换为悬浮窗",
+    "Pin as margin note": "钉为正文批注",
+    "Pin this answer to the page margin": "把这条回答钉为页面正文批注",
+    "Pinned to queue": "已加入批注待发送",
     "Annotate <{tag}>": "批注 <{tag}>",
   },
 };
