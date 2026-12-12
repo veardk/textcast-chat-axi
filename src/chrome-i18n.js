@@ -52,7 +52,7 @@ const CHROME_STRINGS = {
     "Check and reload": "检查并重新载入",
     Dismiss: "关闭",
     Reload: "重新载入",
-    "Message the agent, or select text on the page to ask about it": "给智能体发消息，或在页面上划选文字提问",
+    "Message the agent": "给智能体发消息",
     "Select any sentence on the page to ask about it, or write a message below.":
       "在页面上划选任意一句话就能提问，也可以在下方直接给智能体发消息。",
     "Attach images": "添加图片",

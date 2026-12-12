@@ -41,7 +41,7 @@ export const CJK_STRINGS = {
     "Check and reload": "檢查並重新載入",
     Dismiss: "關閉",
     Reload: "重新載入",
-    "Message the agent, or select text on the page to ask about it": "傳訊息給智慧體，或在頁面上選取文字提問",
+    "Message the agent": "傳訊息給智慧體",
     "Select any sentence on the page to ask about it, or write a message below.":
       "在頁面上選取任意一句話就能提問，也可以在下方直接傳訊息給智慧體。",
     "Attach images": "加入圖片",
@@ -204,8 +204,7 @@ export const CJK_STRINGS = {
     "Check and reload": "確認して再読み込み",
     Dismiss: "閉じる",
     Reload: "再読み込み",
-    "Message the agent, or select text on the page to ask about it":
-      "エージェントにメッセージを送るか、ページの文を選択して質問",
+    "Message the agent": "エージェントにメッセージを送る",
     "Select any sentence on the page to ask about it, or write a message below.":
       "ページの文を選択すると質問できます。下の欄からエージェントにメッセージを送ることもできます。",
     "Attach images": "画像を添付",
@@ -374,8 +373,7 @@ export const CJK_STRINGS = {
     "Check and reload": "확인 후 새로고침",
     Dismiss: "닫기",
     Reload: "새로고침",
-    "Message the agent, or select text on the page to ask about it":
-      "에이전트에게 메시지를 보내거나 페이지의 문장을 선택해 질문하세요",
+    "Message the agent": "에이전트에게 메시지 보내기",
     "Select any sentence on the page to ask about it, or write a message below.":
       "페이지의 문장을 선택하면 질문할 수 있고, 아래에서 에이전트에게 바로 메시지를 보낼 수도 있습니다.",
     "Attach images": "이미지 첨부",

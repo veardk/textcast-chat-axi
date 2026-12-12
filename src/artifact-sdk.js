@@ -1191,6 +1191,11 @@ export function createArtifactSdk(
         .textcast-annotation-card .textcast-row {gap:4px}
         .textcast-annotation-card .textcast-row button {padding-inline:8px}
       }
+      .textcast-reveal-marker[data-lines] {border:0;box-shadow:none;left:0;top:0}
+      .textcast-reveal-marker > span {
+        position:fixed;border-radius:3px;background:color-mix(in srgb,var(--lv-accent) 13%,transparent);
+        box-shadow:0 1.5px var(--lv-accent);
+      }
       @media (prefers-reduced-motion:reduce) {.textcast-reveal-marker{animation:none}}
     `;
     shadow.appendChild(style);
@@ -1481,22 +1486,51 @@ export function createArtifactSdk(
     }
   });
 
+  let clearReveal;
   // Bring an element into view and flash it. The marker is Textcast Chat UI and is never annotatable.
   function revealElement(selector) {
-    const target = selector === "html" ? document.documentElement : safeQuerySelector(selector);
+    let target = selector === "html" ? document.documentElement : safeQuerySelector(selector);
     if (!(target instanceof Element)) return;
-    target.scrollIntoView({ block: "center", inline: "center", behavior: "smooth" });
+    const segment = /^(seg\d+)-(src|tgt)$/.exec(target.id);
+    if (segment && !target.getClientRects().length) {
+      const other = document.getElementById(segment[1] + (segment[2] === "src" ? "-tgt" : "-src"));
+      if (!other?.getClientRects().length) return;
+      target = other;
+    }
+    // The fixed highlight needs the final viewport coordinates before its first paint.
+    target.scrollIntoView({ block: "center", inline: "center", behavior: "instant" });
     const root = ensureShadow();
-    for (const el of [...root.querySelectorAll(".textcast-reveal-marker")]) el.remove();
-    const rect = target.getBoundingClientRect();
+    clearReveal?.();
     const marker = document.createElement("div");
     marker.className = "textcast-reveal-marker";
-    marker.style.left = rect.left + "px";
-    marker.style.top = rect.top + "px";
-    marker.style.width = Math.max(rect.width, 4) + "px";
-    marker.style.height = Math.max(rect.height, 4) + "px";
+    if (segment) marker.setAttribute("data-lines", "");
+    const follow = () => {
+      const rects = segment ? target.getClientRects() : [target.getBoundingClientRect()];
+      if (segment) {
+        while (marker.children.length > rects.length) marker.lastElementChild.remove();
+        while (marker.children.length < rects.length) marker.appendChild(document.createElement("span"));
+      }
+      for (let i = 0; i < rects.length; i++) {
+        const box = /** @type {HTMLElement} */ (segment ? marker.children[i] : marker);
+        const rect = rects[i];
+        box.style.left = rect.left + "px";
+        box.style.top = rect.top + "px";
+        box.style.width = Math.max(rect.width, 4) + "px";
+        box.style.height = Math.max(rect.height, 4) + "px";
+      }
+    };
+    follow();
     root.appendChild(marker);
-    window.setTimeout(() => marker.remove(), 2400);
+    window.addEventListener("scroll", follow, true);
+    window.addEventListener("resize", follow);
+    clearReveal = () => {
+      window.clearTimeout(timer);
+      window.removeEventListener("scroll", follow, true);
+      window.removeEventListener("resize", follow);
+      marker.remove();
+      clearReveal = null;
+    };
+    const timer = window.setTimeout(clearReveal, 2400);
   }
 
   // Capture phase so the mode hotkey fires no matter where focus is inside the artifact -

@@ -41,8 +41,7 @@ export const EUROPEAN_STRINGS = {
     "Check and reload": "Vérifier et recharger",
     Dismiss: "Fermer",
     Reload: "Recharger",
-    "Message the agent, or select text on the page to ask about it":
-      "Écrivez à l’agent, ou sélectionnez du texte dans la page pour poser une question",
+    "Message the agent": "Écrire à l’agent",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Sélectionnez une phrase de la page pour poser une question, ou écrivez un message ci-dessous.",
     "Attach images": "Joindre des images",
@@ -212,8 +211,7 @@ export const EUROPEAN_STRINGS = {
     "Check and reload": "Prüfen und neu laden",
     Dismiss: "Schließen",
     Reload: "Neu laden",
-    "Message the agent, or select text on the page to ask about it":
-      "Schreiben Sie dem Agenten oder markieren Sie Text auf der Seite, um dazu zu fragen",
+    "Message the agent": "Nachricht an den Agenten",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Markieren Sie einen Satz auf der Seite, um dazu zu fragen, oder schreiben Sie unten eine Nachricht.",
     "Attach images": "Bilder anhängen",
@@ -382,8 +380,7 @@ export const EUROPEAN_STRINGS = {
     "Check and reload": "Comprobar y recargar",
     Dismiss: "Cerrar",
     Reload: "Recargar",
-    "Message the agent, or select text on the page to ask about it":
-      "Escribe al agente, o selecciona texto de la página para preguntar",
+    "Message the agent": "Escribe al agente",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Selecciona cualquier frase de la página para preguntar, o escribe un mensaje abajo.",
     "Attach images": "Adjuntar imágenes",
@@ -552,8 +549,7 @@ export const EUROPEAN_STRINGS = {
     "Check and reload": "Verificar e recarregar",
     Dismiss: "Fechar",
     Reload: "Recarregar",
-    "Message the agent, or select text on the page to ask about it":
-      "Escreva para o agente, ou selecione um texto da página para perguntar",
+    "Message the agent": "Envie uma mensagem ao agente",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Selecione qualquer frase da página para perguntar, ou escreva uma mensagem abaixo.",
     "Attach images": "Anexar imagens",
@@ -722,8 +718,7 @@ export const EUROPEAN_STRINGS = {
     "Check and reload": "Verifica e ricarica",
     Dismiss: "Chiudi",
     Reload: "Ricarica",
-    "Message the agent, or select text on the page to ask about it":
-      "Scrivi all’agente, oppure seleziona del testo nella pagina per fare una domanda",
+    "Message the agent": "Scrivi all’agente",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Seleziona una frase della pagina per fare una domanda, oppure scrivi un messaggio qui sotto.",
     "Attach images": "Allega immagini",
@@ -893,8 +888,7 @@ export const EUROPEAN_STRINGS = {
     "Check and reload": "Проверить и перезагрузить",
     Dismiss: "Закрыть",
     Reload: "Перезагрузить",
-    "Message the agent, or select text on the page to ask about it":
-      "Напишите агенту или выделите текст на странице, чтобы задать вопрос",
+    "Message the agent": "Напишите агенту",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Выделите любое предложение на странице, чтобы задать вопрос, или напишите сообщение ниже.",
     "Attach images": "Прикрепить изображения",

@@ -41,7 +41,7 @@ export const OTHER_STRINGS = {
     "Check and reload": "تحقق وأعد التحميل",
     Dismiss: "إغلاق",
     Reload: "إعادة تحميل",
-    "Message the agent, or select text on the page to ask about it": "راسل الوكيل، أو حدّد نصًا في الصفحة لتسأل عنه",
+    "Message the agent": "راسل الوكيل",
     "Select any sentence on the page to ask about it, or write a message below.":
       "حدّد أي جملة في الصفحة لتسأل عنها، أو اكتب رسالة في الأسفل.",
     "Attach images": "إرفاق صور",
@@ -209,8 +209,7 @@ export const OTHER_STRINGS = {
     "Check and reload": "जाँचें और फिर से लोड करें",
     Dismiss: "बंद करें",
     Reload: "फिर से लोड करें",
-    "Message the agent, or select text on the page to ask about it":
-      "एजेंट को संदेश भेजें, या पेज पर टेक्स्ट चुनकर उसके बारे में पूछें",
+    "Message the agent": "एजेंट को संदेश भेजें",
     "Select any sentence on the page to ask about it, or write a message below.":
       "पेज पर कोई भी वाक्य चुनकर पूछें, या नीचे संदेश लिखें।",
     "Attach images": "चित्र जोड़ें",
@@ -379,8 +378,7 @@ export const OTHER_STRINGS = {
     "Check and reload": "Kiểm tra và tải lại",
     Dismiss: "Đóng",
     Reload: "Tải lại",
-    "Message the agent, or select text on the page to ask about it":
-      "Nhắn cho agent, hoặc chọn văn bản trên trang để hỏi",
+    "Message the agent": "Nhắn cho trợ lý",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Chọn bất kỳ câu nào trên trang để hỏi, hoặc viết tin nhắn bên dưới.",
     "Attach images": "Đính kèm ảnh",
@@ -549,8 +547,7 @@ export const OTHER_STRINGS = {
     "Check and reload": "ตรวจสอบและโหลดใหม่",
     Dismiss: "ปิด",
     Reload: "โหลดใหม่",
-    "Message the agent, or select text on the page to ask about it":
-      "ส่งข้อความถึงเอเจนต์ หรือเลือกข้อความในหน้าเพื่อถาม",
+    "Message the agent": "ส่งข้อความถึงเอเจนต์",
     "Select any sentence on the page to ask about it, or write a message below.":
       "เลือกประโยคใดก็ได้ในหน้าเพื่อถาม หรือพิมพ์ข้อความด้านล่าง",
     "Attach images": "แนบรูปภาพ",
@@ -717,8 +714,7 @@ export const OTHER_STRINGS = {
     "Check and reload": "Periksa dan muat ulang",
     Dismiss: "Tutup",
     Reload: "Muat ulang",
-    "Message the agent, or select text on the page to ask about it":
-      "Kirim pesan ke agen, atau pilih teks di halaman untuk bertanya",
+    "Message the agent": "Kirim pesan ke agen",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Pilih kalimat mana pun di halaman untuk bertanya, atau tulis pesan di bawah.",
     "Attach images": "Lampirkan gambar",
@@ -887,8 +883,7 @@ export const OTHER_STRINGS = {
     "Check and reload": "Kontrol et ve yeniden yükle",
     Dismiss: "Kapat",
     Reload: "Yeniden yükle",
-    "Message the agent, or select text on the page to ask about it":
-      "Ajana mesaj yazın ya da sormak için sayfada metin seçin",
+    "Message the agent": "Aracıya mesaj yazın",
     "Select any sentence on the page to ask about it, or write a message below.":
       "Sormak için sayfadaki herhangi bir cümleyi seçin ya da aşağıya mesaj yazın.",
     "Attach images": "Görsel ekle",

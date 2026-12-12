@@ -196,6 +196,15 @@ function bootSdk({
   return {
     posted,
     body,
+    reveal(target, alternate = null) {
+      Object.setPrototypeOf(target, sandbox.Element.prototype);
+      documentQuery = (selector) => (selector === "#target" ? target : alternate);
+      sandbox.document.getElementById = (id) => (id === alternate?.id ? alternate : null);
+      this.sendChromeMessage({ type: "textcast:revealElement", selector: "#target" });
+      return documentElement.children
+        .flatMap((child) => child.shadowRoot?.children || [])
+        .find((child) => child.className === "textcast-reveal-marker");
+    },
     api: sandbox.window.textcast,
     // Selects `text` inside `target` the way a drag-select does, then presses the Ask button the
     // SDK offers beside it. Returns whether the button was offered (annotation mode on).
@@ -621,5 +630,49 @@ test("setDocumentMeta forwards null to restore, omits unset fields and drops non
   assert.deepEqual(
     messages.map((entry) => JSON.parse(JSON.stringify({ title: entry.title, icon: entry.icon }))),
     [{ title: null }, {}, {}],
+  );
+});
+
+test("Reveal measures the block after scrolling to its final position", () => {
+  const sdk = bootSdk();
+  const target = createElement("p");
+  let top = 3000;
+  target.scrollIntoView = (options) => {
+    if (options.behavior === "instant") top = 320;
+  };
+  target.getBoundingClientRect = () => ({ top, left: 20, width: 100, height: 30, right: 120, bottom: top + 30 });
+  assert.equal(sdk.reveal(target).style.top, "320px");
+});
+
+test("Reveal uses the visible language of a bilingual segment", () => {
+  const sdk = bootSdk();
+  const target = { ...createElement("span"), id: "seg24-tgt", getClientRects: () => [] };
+  const alternate = { ...createElement("span"), id: "seg24-src", getClientRects: () => [{}] };
+  let scrolled = false;
+  alternate.scrollIntoView = () => {
+    scrolled = true;
+  };
+  sdk.reveal(target, alternate);
+  assert.equal(scrolled, true);
+});
+
+test("Reveal follows the line fragments without including neighbouring words", () => {
+  const sdk = bootSdk();
+  const target = {
+    ...createElement("span"),
+    id: "seg24-tgt",
+    getClientRects: () => [
+      { left: 90, top: 300, width: 100, height: 20 },
+      { left: 10, top: 330, width: 70, height: 20 },
+    ],
+  };
+  const marker = sdk.reveal(target);
+  assert.deepEqual(
+    marker.children.map((line) => line.style.left),
+    ["90px", "10px"],
+  );
+  assert.deepEqual(
+    marker.children.map((line) => line.style.width),
+    ["100px", "70px"],
   );
 });
