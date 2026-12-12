@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.9](https://github.com/veardk/textcast-chat-axi/compare/v0.1.8...v0.1.9) (2026-12-12)
+
+
+### Bug Fixes
+
+* **chat:** reveal revisions in the visible text and clear mobile overlays ([#18](https://github.com/veardk/textcast-chat-axi/issues/18)) ([831460a](https://github.com/veardk/textcast-chat-axi/commit/831460ae0c7315d38c41aae5038f108e2dcfc947))
+
 ## [0.1.8](https://github.com/veardk/textcast-chat-axi/compare/v0.1.7...v0.1.8) (2026-12-12)
 
 
