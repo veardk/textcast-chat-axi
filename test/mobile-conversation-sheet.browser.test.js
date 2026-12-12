@@ -86,13 +86,15 @@ const GEOMETRY = `() => {
     send: rect(document.getElementById("send")),
     textarea: rect(document.getElementById("chatInput")),
     summary: document.getElementById("panelSummary").textContent,
-    toggleLabel: document.getElementById("panelToggle").getAttribute("aria-label"),
+    launcher: rect(document.getElementById("sidebarToggle")),
+    hidden: panel.inert,
+    toggleLabel: document.getElementById("sidebarToggle").getAttribute("aria-label"),
     documentScrollable: document.documentElement.scrollHeight > innerHeight || document.documentElement.scrollWidth > innerWidth,
   });
 }`;
 
 test(
-  "the conversation is a dock and bottom sheet on a phone, and unchanged on desktop",
+  "the conversation opens as a phone sheet and a docked desktop panel",
   { skip: !runBrowserE2e, timeout: 300_000 },
   async () => {
     const temp = await mkdtemp(path.join(tmpdir(), "textcast-mobile-sheet-"));
@@ -144,10 +146,20 @@ test(
 
     // Everything the user can reach in the sheet sits inside the viewport, and the log scrolls
     // inside the sheet rather than being cut off by it.
+    function composerFixture() {
+      // No poll runs during measurements, so the reconnect prompt may have replaced the composer.
+      evaluate(`() => {
+        document.getElementById("chatComposer").hidden = false;
+        document.getElementById("composerBox").hidden = false;
+        document.getElementById("reconnectCard").hidden = true;
+        return "ok";
+      }`);
+    }
+
     function assertSheetUsable(g) {
       assert.equal(g.open, true);
       assert.equal(g.panelPosition, "fixed");
-      assert.ok(g.panel.top >= 56, `sheet clears the bar: ${JSON.stringify(g.panel)}`);
+      assert.ok(g.panel.top >= 0, `sheet starts inside the viewport: ${JSON.stringify(g.panel)}`);
       assert.equal(g.panel.bottom, g.viewport.height, "sheet reaches the bottom edge");
       assert.equal(g.composer.bottom, g.viewport.height, "composer ends at the viewport edge");
       for (const [name, r] of [
@@ -168,6 +180,9 @@ test(
 
     function populateComposer() {
       evaluate(`() => {
+        document.getElementById("chatComposer").hidden = false;
+        document.getElementById("composerBox").hidden = false;
+        document.getElementById("reconnectCard").hidden = true;
         document.getElementById("handoffBanner").hidden = false;
         document.getElementById("chatAttachments").innerHTML = ${JSON.stringify(
           Array.from(
@@ -203,20 +218,12 @@ test(
       assert.equal(g.documentScrollable, false);
     }
 
-    function assertDocked(g) {
+    function assertMinimized(g) {
       assert.equal(g.open, false);
       assert.equal(g.panelPosition, "fixed");
-      assert.equal(g.head.bottom, g.viewport.height, "dock sits on the bottom edge");
-      assert.ok(g.head.height >= 56, `dock is a touch-sized target: ${JSON.stringify(g.head)}`);
-      assert.ok(
-        g.frame.bottom <= g.head.top,
-        `artifact never runs under the dock: ${JSON.stringify({ frame: g.frame, head: g.head })}`,
-      );
-      assert.ok(
-        g.frame.height >= g.viewport.height * 0.7,
-        `artifact owns the screen while docked: ${JSON.stringify(g.frame)}`,
-      );
-      assert.equal(g.chat.inert, true, "the hidden part of the sheet is unreachable");
+      assert.ok(g.launcher.bottom <= g.viewport.height && g.launcher.height >= 44);
+      assert.equal(g.frame.height, g.viewport.height, "the minimized launcher reserves no reading space");
+      assert.equal(g.hidden, true, "the hidden sheet is unreachable");
       assert.equal(g.toggleLabel, "Show conversation");
       assert.equal(g.documentScrollable, false, "the page itself never scrolls");
     }
@@ -240,29 +247,32 @@ test(
       emulate("390x844x3,mobile,touch");
       open(url);
       let g = geometry();
-      assertDocked(g);
-      assert.equal(g.summary, "Agent not listening");
+      assertMinimized(g);
+      assert.match(g.summary, /Agent not listening|Connecting to the agent/);
 
-      evaluate('() => { document.getElementById("panelHead").click(); return "ok"; }');
+      evaluate('() => { document.getElementById("sidebarToggle").click(); return "ok"; }');
       wait(500);
+      composerFixture();
       assertSheetUsable(geometry());
 
       // The scrim lowers it again and the artifact is back to full height.
       evaluate('() => { document.getElementById("panelScrim").click(); return "ok"; }');
       wait(500);
-      assertDocked(geometry());
+      assertMinimized(geometry());
 
       // ---- Short phone (small-height case) ----
       emulate("375x548x2,mobile,touch");
       open(url);
       g = geometry();
-      assertDocked(g);
-      evaluate('() => { document.getElementById("panelToggle").click(); return "ok"; }');
+      assertMinimized(g);
+      evaluate('() => { document.getElementById("sidebarToggle").click(); return "ok"; }');
       wait(500);
+      composerFixture();
       assertSheetUsable(geometry());
 
       // The open sheet survives a chrome reload on the same tab.
       open(url, 3000);
+      composerFixture();
       assertSheetUsable(geometry());
       populateComposer();
       g = geometry();
@@ -281,6 +291,7 @@ test(
       assert.equal(g.panel.bottom, 240);
       assert.equal(g.composer.bottom, 240);
       assert.ok(g.chat.visible >= 0);
+      assert.ok(g.textarea.top >= g.head.bottom && g.textarea.bottom <= 240, "draft remains above the keyboard");
       for (const [name, rect] of [["send", g.send]]) {
         assert.ok(
           rect.top >= 0 && rect.bottom <= 240,
@@ -306,10 +317,14 @@ test(
       open(url, 3000);
       g = geometry();
       assert.equal(g.open, false);
-      assert.notEqual(g.panelPosition, "fixed");
-      assert.equal(g.panel.top, 56);
+      if (g.hidden) {
+        evaluate('() => { document.getElementById("sidebarToggle").click(); return "ok"; }');
+        wait(500);
+        g = geometry();
+      }
+      assert.equal(g.panel.top, 0);
       assert.equal(g.panel.bottom, g.viewport.height);
-      assert.equal(g.panel.right - g.panel.left, 360, "desktop panel keeps its width");
+      assert.equal(g.panel.right - g.panel.left, 400, "desktop panel keeps its width");
       assert.equal(g.chat.inert, false);
       assert.equal(g.frame.right, g.panel.left, "artifact and panel sit side by side");
     } finally {

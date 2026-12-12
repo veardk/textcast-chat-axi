@@ -142,3 +142,13 @@ test("the player is the video alone, with a grip, a close button, and resizable 
   }
   assert.doesNotMatch(dock.replace(/<[^>]*>/g, ""), /\S/);
 });
+
+test("the revision drawer translates both totals and each row", () => {
+  const zh = makeTranslator(chromeStrings("zh"));
+  assert.equal(zh("1 revision"), "1 次修订");
+  assert.equal(zh("2 marked blocks"), "2 处标记");
+  assert.equal(zh("0 marked blocks"), "0 处标记");
+  const fr = makeTranslator(chromeStrings("fr"));
+  assert.equal(fr("1 marked block"), "1 passage marqué");
+  assert.equal(fr("3 revisions"), "3 révisions");
+});

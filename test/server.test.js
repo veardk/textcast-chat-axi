@@ -677,13 +677,28 @@ test("the select-to-ask switch fills with the page's brand colour when on", asyn
   assert.match(js, /annotationSwitch\.setAttribute\("aria-pressed", String\(annotation\)\)/);
 });
 
+test("the chrome remembers each reading theme and rejects unknown names", () => {
+  const html = createChromeHtml({ key: "abc", file: "/tmp/artifact.html" });
+  const boot = [...html.matchAll(/<script>([\s\S]*?)<\/script>/g)].find((m) => m[1].includes("__textcastTheme"));
+  assert.ok(boot);
+  const localStorage = { getItem: () => null, setItem() {} };
+  const document = { documentElement: { style: {}, setAttribute() {}, removeAttribute() {} } };
+  const api = runInNewContext(boot[1] + "window.__textcastTheme", { window: {}, document, localStorage });
+  for (const theme of ["light", "snow", "sepia", "rose", "dark", "midnight"]) {
+    api.apply({ theme }, true);
+    assert.equal(api.current(), theme);
+  }
+  api.apply({ theme: "unknown" }, true);
+  assert.equal(api.current(), "");
+});
+
 test("the chrome derives every colour from the page palette with light fallbacks", async () => {
   const css = await chromeCssSource();
   const html = createChromeHtml({ key: "abc", file: "/tmp/artifact.html" });
 
-  assert.match(css, /--bg:var\(--tc-parchment,#f5f4ed\)/);
+  assert.match(css, /--bg:var\(--tc-parchment,#f6f4ee\)/);
   assert.match(css, /--brand:var\(--tc-brand,#1b365d\)/);
-  assert.match(css, /--fg:var\(--tc-near-black,#141413\)/);
+  assert.match(css, /--fg:var\(--tc-near-black,#181816\)/);
   assert.match(css, /:root\[data-theme="dark"\]\{/);
   // The stored palette is applied in <head> before the stylesheet, so a reload paints in the
   // page's theme from the first frame.
@@ -827,7 +842,7 @@ test("chrome shows agent working state when a previous poll has released", async
   const js = await chromeClientSource();
 
   assert.match(js, /agent-presence/);
-  assert.match(js, /Working\.\.\./);
+  assert.match(js, /workingBubble\.innerHTML = .*escapeHtml\(t\("Agent is working…"\)\)/);
   assert.match(js, /spinner/);
 });
 
@@ -2778,7 +2793,7 @@ test("/chrome.css serves the extracted chrome stylesheet", async () => {
 
     assert.equal(res.status, 200);
     assert.match(res.headers.get("content-type") || "", /text\/css/);
-    assert.match(normalizeCssForAssertions(body), /--bg:var\(--tc-parchment,#f5f4ed\)/);
+    assert.match(normalizeCssForAssertions(body), /--bg:var\(--tc-parchment,#f6f4ee\)/);
     assert.match(normalizeCssForAssertions(body), /\.layout,\.frame\{position:fixed;inset:0/);
   } finally {
     await server.close();

@@ -398,3 +398,11 @@ test("pre-receipt entries are marked once and excluded from every stamp", () => 
   assert.equal(stampDone(chat, at), true);
   assert.deepEqual(chat[0], userEntry("Old", { receipt: RECEIPT_NONE }));
 });
+
+test("a question from another transcript retains its page for margin notes", () => {
+  const entry = chatEntryForPrompt(
+    { page: "/book/two.html", tag: "text", selector: "span#seg0-src", prompt: "Why?" },
+    "now",
+  );
+  assert.equal(serializeChat([entry])[0].page, "/book/two.html");
+});
