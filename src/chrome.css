@@ -310,7 +310,7 @@ body.conversation-open .launcher-icon-close {
   box-shadow:
     var(--pop-shadow),
     0 0 0 1px var(--line);
-  text-align: left;
+  text-align: start;
   cursor: pointer;
   animation: peek-in var(--dur-slow) var(--ease);
 }
@@ -747,10 +747,10 @@ body.is-float-dragging .player-grip {
 .menu {
   position: absolute;
   z-index: 70;
-  top: 60px;
+  top: 68px;
   inset-inline-end: 12px;
   max-width: calc(100% - 24px);
-  max-height: calc(100% - 72px);
+  max-height: calc(100% - 80px);
   overflow-y: auto;
   overscroll-behavior: contain;
   padding: 6px;
@@ -789,7 +789,7 @@ body.is-float-dragging .player-grip {
   color: var(--fg-2);
   font-family: var(--mono);
   font-size: 12px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .menu-file:hover {
@@ -863,7 +863,7 @@ body.is-float-dragging .player-grip {
   background: transparent;
   color: var(--fg);
   font-size: 13px;
-  text-align: left;
+  text-align: start;
   cursor: pointer;
 }
 .menu-item:hover:not(:disabled) {
@@ -958,8 +958,6 @@ body.is-float-dragging .player-grip {
   font-size: 12px;
 }
 .revisions-list {
-  max-height: min(320px, 45vh);
-  overflow-y: auto;
   padding: 0 14px;
 }
 .revision-row {
@@ -979,11 +977,13 @@ body.is-float-dragging .player-grip {
   border-radius: 4px;
 }
 .revision-body {
+  overflow-wrap: anywhere;
   flex: 1 1 auto;
   min-width: 0;
 }
 .revision-head {
   display: flex;
+  flex-wrap: wrap;
   align-items: baseline;
   gap: 8px;
 }
@@ -1010,7 +1010,9 @@ body.is-float-dragging .player-grip {
   margin-top: 6px;
 }
 .revision-reveal {
-  padding: 3px 10px;
+  min-height: 32px;
+  padding: 4px 12px;
+  font-variant-numeric: tabular-nums;
   border: 1px solid var(--brand);
   border-radius: var(--pill);
   background: transparent;
@@ -1019,7 +1021,7 @@ body.is-float-dragging .player-grip {
   font-weight: 600;
   cursor: pointer;
 }
-.revision-reveal:hover {
+.revision-reveal:is(:hover, :focus-visible) {
   background: var(--tint);
 }
 .revisions-foot {
@@ -1183,8 +1185,8 @@ body.is-float-dragging .player-grip {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 20px;
-  height: 20px;
+  width: 28px;
+  height: 28px;
   padding: 0;
   border: 0;
   border-radius: 50%;
@@ -1277,8 +1279,8 @@ body.is-float-dragging .player-grip {
 }
 .anchor-excerpt.text {
   display: -webkit-box;
-  padding-left: 10px;
-  border-left: 2px solid var(--brand-2);
+  padding-inline-start: 10px;
+  border-inline-start: 2px solid var(--brand-2);
   color: var(--fg-3);
   font-family: var(--serif);
   font-size: 13px;
@@ -1817,8 +1819,25 @@ body.is-float-dragging .player-grip {
     width: 40px;
     height: 40px;
   }
+  .menu-item,
+  .menu-file {
+    min-height: 44px;
+  }
+  .composer-bar .button {
+    min-height: 40px;
+  }
+  .queued-edit,
+  .queued-remove {
+    width: 36px;
+    height: 36px;
+  }
+  .queued-edit-input {
+    font-size: 16px;
+  }
+  .revision-reveal,
+  .queued-edit-actions button,
   .pin-note-btn {
-    min-height: 36px;
+    min-height: 40px;
     font-size: 13px;
     padding-inline: 12px;
   }
@@ -1826,8 +1845,8 @@ body.is-float-dragging .player-grip {
     display: none;
   }
   .menu {
-    top: 68px;
-    max-height: calc(100% - 80px);
+    top: 74px;
+    max-height: calc(100% - 86px);
   }
   .composer textarea {
     max-height: clamp(48px, calc(var(--vv-height, 100dvh) * 0.23), 200px);
@@ -1861,8 +1880,8 @@ body.is-float-dragging .player-grip {
   .composer-bar {
     position: sticky;
     bottom: 0;
-    background: var(--card);
-    border-radius: 0 0 var(--radius-lg) var(--radius-lg);
+    background: var(--surface);
+    border-radius: 0 0 12px 12px;
   }
   .composer-box:has(.chat-attachment-chip) textarea {
     margin-top: 5px;
@@ -1907,6 +1926,10 @@ body.is-float-dragging .player-grip {
   }
   .panel-handle {
     display: none;
+  }
+  .menu {
+    top: 50px;
+    max-height: calc(100% - 58px);
   }
   .composer {
     max-height: calc(100% - 48px);

@@ -5712,8 +5712,9 @@ const REVISION_PALETTE_FIXTURE = [
   { hex: "#d55e00", borderStyle: "dashed", pattern: "diagonal" },
 ];
 
-async function revisionHarness() {
+async function revisionHarness(mobile = false) {
   return createChromeHarness({
+    mobile,
     sessionData: { ...defaultSessionData, revisionPalette: REVISION_PALETTE_FIXTURE },
   });
 }
@@ -5822,13 +5823,33 @@ test("Reveal walks the marked blocks one at a time through the existing reveal p
   const revealed = () => chrome.postedToFrame.filter((message) => message.type === "textcast:revealElement");
   const button = () => revisionRows(chrome)[0].querySelectorAll(".revision-reveal")[0];
 
-  assert.equal(button().textContent, "Reveal 1/2");
-  button().click();
+  const original = button();
+  assert.equal(original.textContent, "Reveal 1/2");
+  original.click();
+  assert.equal(button() === original, true);
   assert.deepEqual(revealed().at(-1).selector, "#first");
   assert.equal(button().textContent, "Reveal 2/2");
   button().click();
   assert.deepEqual(revealed().at(-1).selector, "#second");
   assert.equal(button().textContent, "Reveal 1/2");
+});
+
+test("phone Reveal uncovers the page and keeps the next mark ready", async () => {
+  const chrome = await revisionHarness(true);
+  sendRevisions(chrome, {
+    revisions: [{ id: "r1", label: "Round 1" }],
+    marks: ["#first", "#second"].map((selector) => ({ revision_id: "r1", selector, tag: "p" })),
+  });
+  toggleConversation(chrome);
+  chrome.element("revisionsButton").click();
+  assert.equal(chrome.element("revisionsDrawer").hidden, false);
+  revisionRows(chrome)[0].querySelectorAll(".revision-reveal")[0].click();
+  assert.equal(sheetState(chrome).open, false);
+  assert.equal(chrome.element("revisionsDrawer").hidden, true);
+  assert.equal(chrome.element("sidebarToggle").focused, true);
+  toggleConversation(chrome);
+  chrome.element("revisionsButton").click();
+  assert.equal(revisionRows(chrome)[0].querySelectorAll(".revision-reveal")[0].textContent, "Reveal 2/2");
 });
 
 test("a mark naming an undeclared revision never reaches the legend", async () => {

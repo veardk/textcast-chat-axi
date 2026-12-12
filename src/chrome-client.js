@@ -3279,14 +3279,24 @@ function buildRevisionRow(entry) {
     const reveal = document.createElement("button");
     reveal.type = "button";
     reveal.className = "revision-reveal";
-    const position = (revisionRevealCursor.get(entry.id) || 0) % entry.marks.length;
-    reveal.textContent = t(entry.marks.length === 1 ? "Reveal" : "Reveal " + (position + 1) + "/" + entry.marks.length);
-    reveal.setAttribute("aria-label", t("Reveal the next block changed in " + entry.label));
-    // Bound per row rather than delegated from the list: the rows are rebuilt
-    // on every render anyway, so there is no listener to accumulate, and the
-    // button carries the revision it belongs to without a data attribute round
-    // trip through the DOM.
-    reveal.onclick = () => revealNextRevisionMark(entry.id);
+    const marks = entry.marks;
+    let position = (revisionRevealCursor.get(entry.id) || 0) % marks.length;
+    const updateLabel = () => {
+      reveal.textContent = t(marks.length === 1 ? "Reveal" : "Reveal " + (position + 1) + "/" + marks.length);
+      reveal.setAttribute("aria-label", reveal.textContent + " · " + entry.label);
+    };
+    updateLabel();
+    reveal.onclick = () => {
+      if (isMobileSheet()) {
+        closeRevisionsDrawer();
+        setSheetOpen(false);
+        sidebarToggle.focus();
+      }
+      postToFrame({ type: "textcast:revealElement", selector: marks[position].selector });
+      position = (position + 1) % marks.length;
+      revisionRevealCursor.set(entry.id, position);
+      updateLabel();
+    };
     foot.appendChild(reveal);
   }
   body.appendChild(foot);
@@ -3319,18 +3329,6 @@ function closeRevisionsDrawer({ restoreFocus = false } = {}) {
   if (!revisionsDrawerOpen) return;
   setRevisionsDrawerOpen(false);
   if (restoreFocus) revisionsButton.focus();
-}
-
-// Step through a revision's marked blocks one at a time. The existing reveal
-// path flashes one element and clears the previous marker, so a revision that
-// touched several blocks is walked rather than lit up all at once.
-function revealNextRevisionMark(id) {
-  const entry = revisionEntries.find((candidate) => candidate.id === id);
-  if (!entry || entry.marks.length === 0) return;
-  const position = (revisionRevealCursor.get(id) || 0) % entry.marks.length;
-  postToFrame({ type: "textcast:revealElement", selector: entry.marks[position].selector });
-  revisionRevealCursor.set(id, (position + 1) % entry.marks.length);
-  renderRevisionLegend();
 }
 
 async function endSession(terminal = null) {
