@@ -1,5 +1,12 @@
 # Changelog
 
+## [0.1.8](https://github.com/veardk/textcast-chat-axi/compare/v0.1.7...v0.1.8) (2026-12-12)
+
+
+### Features
+
+* **chat:** 支持并排阅读、逐句批注和播放联动 ([#16](https://github.com/veardk/textcast-chat-axi/issues/16)) ([8c26898](https://github.com/veardk/textcast-chat-axi/commit/8c268987fe03d1152bd5a89ec5dfcc480c706e09))
+
 ## [0.1.7](https://github.com/veardk/textcast-chat-axi/compare/v0.1.6...v0.1.7) (2026-11-16)
 
 
